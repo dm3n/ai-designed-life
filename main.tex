@@ -1,0 +1,651 @@
+% ============================================================
+% From Reading to Writing the Genome:
+% Generative Models and the Closing of Biology's Design Loop
+% Daniel Ray Edgar
+% ============================================================
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1.25in]{geometry}
+\usepackage{natbib}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{bm}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{microtype}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, fit, calc, backgrounds}
+
+\definecolor{darkblue}{RGB}{0,60,120}
+\definecolor{medblue}{RGB}{0,100,200}
+\definecolor{lightblue}{RGB}{173,216,255}
+\definecolor{darkgray}{RGB}{80,80,80}
+\definecolor{medgray}{RGB}{150,150,150}
+
+\hypersetup{colorlinks=true, linkcolor=darkblue, citecolor=darkblue, urlcolor=medblue}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\theoremstyle{definition}
+\newtheorem{prediction}{Prediction}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\CVD}{\mathrm{CVD}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+
+\title{%
+  \vspace{-0.5cm}
+  \textbf{From Reading to Writing the Genome:}\\[2pt]
+  \textbf{Generative Models and the Closing of Biology's Design Loop}
+  \vspace{0.3cm}
+}
+
+\author{Daniel Ray Edgar}
+\date{\normalsize\today}
+
+% ============================================================
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+For most of its history molecular biology was a reading science: we sequenced, we
+imaged, we annotated, and we tried to understand what nature had already written. This
+paper argues that the discipline is now inverting into a writing science, an
+engineering field in which generative models propose biological designs, automated
+foundries build and test them, and the results feed back to improve the next proposal.
+I try to make the claim precise rather than triumphal. The central thesis is that the
+binding constraint on biological design was never our ability to read biology; it was
+our inability to search its astronomically large design space, and that this is exactly
+the constraint that modern generative models relax. I organize the argument around the
+Design-Build-Test-Learn (DBTL) cycle and a single accounting quantity, the cost per
+validated design, and I show that the largest leverage from artificial intelligence
+arrives not as a cheaper proposal but as a higher experimental hit rate, a factor that
+multiplies against the independently falling costs of DNA synthesis and laboratory
+automation. I assemble the current evidence: structure prediction at the scale of the
+known protein universe (AlphaFold, ESMFold); de novo design of proteins, binders, and
+enzymes that survive experimental validation (RFdiffusion, ProteinMPNN); and generative
+models that now write coherent sequence from the scale of a single gene to the scale of
+a genome (Evo, Evo 2). I am then deliberate about the ceiling, because it is the most
+important and least advertised part of the story. We can increasingly design molecules;
+we cannot design organisms. The distance between a designed protein and a designed body
+is where the real frontier lives, and I argue from epistasis, developmental complexity,
+and data scarcity that this gap will not close on the same schedule. I close with six
+falsifiable predictions, including a negative one that pins the ceiling, and with the
+governance problem that a general-purpose design tool for life unavoidably creates.
+\end{abstract}
+
+\newpage
+\setcounter{page}{1}
+
+% ============================================================
+\section{Introduction}
+\label{sec:intro}
+% ============================================================
+
+I build artificial-intelligence systems for finance, which means I spend my days
+thinking about a particular question: when does a generative model stop merely
+describing a domain and start being able to act inside it usefully and reliably. I came
+to biology from that question rather than from a wet lab. What I noticed is that the
+field is living through the same transition that software lived through, and that
+finance is living through now, the transition from a discipline organized around
+\emph{reading} a system to a discipline organized around \emph{writing} it.
+
+For most of the molecular era, biology was a reading science. The triumphs were
+triumphs of observation and decoding: the structure of DNA, the genetic code, the human
+genome, the catalogues of genes and proteins and regulatory elements. Even the great
+engineering tools we built were, at heart, ways of reading and lightly annotating what
+evolution had already written. The recombinant-DNA revolution let us copy and paste
+existing parts. CRISPR \citep{jinek2012crispr} let us cut at a chosen address. These are
+extraordinary capabilities, but notice their grammar: they operate on text that already
+exists. They are editing tools, not authoring tools.
+
+The claim of this paper is that the authoring tools have arrived, and that they change
+the character of the field. A generative model of protein sequence and structure does
+not annotate an existing protein; it proposes one that has never existed and predicts
+that it will fold and function. This is writing, not reading, and it inverts the
+discipline in the same way that a compiler inverted programming or that a generative
+model is inverting financial analysis. The interesting question is no longer only
+``what did nature build and why,'' but ``what do we want to build, and can we search the
+space of possibilities fast enough to find it.''
+
+I want to be disciplined about two failure modes, because a paper like this can fail in
+two opposite directions. The first is breathless overstatement, the genre in which every
+preprint is a revolution and we are weeks away from designer organisms. The second is
+reflexive dismissal, the genre in which because the hype is overstated the underlying
+shift must be illusory. Both are wrong. The honest position is that a real and
+measurable inversion is underway at the scale of \emph{molecules}, that it is governed
+by an economics I will try to make explicit, and that it runs into a hard ceiling at the
+scale of \emph{organisms} that the hype consistently elides. The structure of the paper
+follows that honest position.
+
+Section~\ref{sec:dbtl} sets up the Design-Build-Test-Learn cycle as the unit of analysis
+and defines the cost per validated design, the quantity I will track throughout.
+Section~\ref{sec:search} argues that search, not reading, was always the binding
+constraint, and makes precise where artificial intelligence applies leverage.
+Section~\ref{sec:models} surveys what actually works today across the three arms of the
+cycle. Section~\ref{sec:compounding} explains why these gains compound rather than add.
+Section~\ref{sec:ceiling} is the load-bearing limitation: the molecule-to-organism gap.
+Section~\ref{sec:counter} engages the strongest objections, including the de-extinction
+hype as a cautionary case. Section~\ref{sec:predictions} commits to six falsifiable
+predictions. Section~\ref{sec:governance} treats the dual-use problem, and
+Section~\ref{sec:conclusion} concludes.
+
+% ============================================================
+\section{The Unit of Analysis: the Design-Build-Test-Learn Cycle}
+\label{sec:dbtl}
+% ============================================================
+
+Biological engineering, like every engineering discipline, advances by iterating a loop.
+In synthetic biology and metabolic engineering this loop has a standard name, the
+Design-Build-Test-Learn (DBTL) cycle \citep{nielsen2016engineering}: \emph{design} a
+candidate, \emph{build} it as physical DNA and cells, \emph{test} its behavior, and
+\emph{learn} from the result so the next design is better (Figure~\ref{fig:dbtl}). The
+rate at which a field can turn this loop, and the cost of one turn, determines how fast
+it improves. Treating the cycle as the unit of analysis, rather than any single
+technique, is what lets us reason about the field as a whole instead of cheering for
+individual papers.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=2.6cm and 3.4cm,
+  stage/.style={draw=darkblue, very thick, rounded corners, fill=lightblue!30,
+                minimum width=2.6cm, minimum height=1.1cm, align=center, font=\bfseries},
+  ann/.style={font=\footnotesize\itshape, text=darkgray, align=center},
+  arr/.style={-{Stealth[length=3mm]}, very thick, draw=medblue}
+]
+  \node[stage] (design) {Design};
+  \node[stage, right=of design] (build) {Build};
+  \node[stage, below=of build] (test) {Test};
+  \node[stage, below=of design] (learn) {Learn};
+
+  \draw[arr] (design) -- (build);
+  \draw[arr] (build) -- (test);
+  \draw[arr] (test) -- (learn);
+  \draw[arr] (learn) -- (design);
+
+  \node[ann, above=2pt of design] {generative models\\(propose candidates)};
+  \node[ann, right=4pt of build, text width=2.7cm] {DNA synthesis\\(write physical DNA)};
+  \node[ann, below=2pt of test] {automated labs\\(measure function)};
+  \node[ann, left=4pt of learn, text width=2.7cm] {model update\\(close the loop)};
+\end{tikzpicture}
+\caption{The Design-Build-Test-Learn cycle, with the technology attacking each arm.
+Artificial intelligence enters most forcefully at \emph{Design}, but its effect is
+realized only because \emph{Build} and \emph{Test} have become cheap and fast enough to
+evaluate many proposals.}
+\label{fig:dbtl}
+\end{figure}
+
+To reason about cost, I define a single quantity. It is an accounting identity, not a
+theorem, and I flag it as such; its value is in directing attention to the right term.
+
+\begin{definition}[Cost per validated design]
+\label{def:cvd}
+For a fixed design task, let $p \in (0,1]$ be the probability that a proposed candidate,
+once built and tested, meets the functional specification (the \emph{hit rate}). Let
+$c_{\mathrm{d}}$ be the cost to propose one candidate, $c_{\mathrm{b}}$ the cost to build
+it, and $c_{\mathrm{t}}$ the cost to test it. The expected cost to obtain one
+experimentally validated design is
+\begin{equation}
+\label{eq:cvd}
+\CVD \;=\; \frac{c_{\mathrm{d}} + c_{\mathrm{b}} + c_{\mathrm{t}}}{p}.
+\end{equation}
+\end{definition}
+
+The derivation is elementary. If each independent candidate succeeds with probability
+$p$, the number of candidates needed until the first success is geometric with mean
+$1/p$, and each candidate costs $c_{\mathrm{d}} + c_{\mathrm{b}} + c_{\mathrm{t}}$ to
+carry through one turn of the loop. Equation~\eqref{eq:cvd} follows. The point of writing
+it down is the placement of $p$. The hit rate sits in the denominator, so improvements to
+it act multiplicatively on the entire per-turn cost, whereas a cheaper proposal step only
+reduces one term in the numerator. This is the single most important structural fact in
+the paper, and I will return to it in Section~\ref{sec:compounding}.
+
+\begin{remark}
+Equation~\eqref{eq:cvd} assumes candidates are independent and that testing cleanly
+labels success. Real campaigns violate both: candidates are correlated (they are drawn
+from a model with a prior), and tests are noisy and multi-objective. These violations do
+not change the qualitative claim, that the hit rate is the high-leverage term, but they
+matter for the ceiling argument in Section~\ref{sec:ceiling}, where the specification
+itself becomes hard to write down.
+\end{remark}
+
+% ============================================================
+\section{Search Was Always the Bottleneck}
+\label{sec:search}
+% ============================================================
+
+The instinctive story about why biological design is hard is that biology is
+complicated and poorly understood, so the constraint is knowledge, that is, reading.
+There is truth in this, but it misdiagnoses the binding constraint for design. The
+binding constraint is the size of the search space relative to our ability to sample it.
+
+Consider the most tractable design target we have, a single protein. A protein of length
+$L$ over the twenty canonical amino acids inhabits a sequence space of size $20^{L}$. For
+a modest domain of $L = 100$ residues this is $20^{100} \approx 10^{130}$ possibilities.
+For comparison, the number of distinct proteins that have ever existed across all of life
+in four billion years is estimated, generously, at fewer than $10^{50}$. Evolution has
+sampled a vanishingly thin thread through this space, and our laboratories, until very
+recently, could sample less. The space is not merely large; it is large in the specific
+way that defeats enumeration entirely \citep{huang2016comingofage}.
+
+Faced with a space this size, the twentieth-century strategy was local search. Directed
+evolution, the technique for which Frances Arnold shared the 2018 Nobel Prize in
+Chemistry \citep{nobel2018arnold}, is exactly hill-climbing on a protein fitness
+landscape \citep{romero2009fitnesslandscapes}: start from a functional sequence, make
+random nearby mutations, keep the improvements, repeat. It is a profound
+and productive method, and its limitation is intrinsic to what it is. Hill-climbing finds
+the top of the hill you started on. It cannot teleport across the desert of nonfunctional
+sequence to a better hill it has never seen, because the intermediate steps are dead.
+
+A generative model changes the regime. Trained on the sequences and structures that
+evolution did sample, it learns an approximate prior over the thin functional manifold
+inside the enormous space, and then it samples from that prior. Instead of taking random
+steps from a known point, it proposes globally plausible candidates that may sit nowhere
+near any natural starting sequence. The change is not that the model knows the answer; it
+is that the model converts blind enumeration into guided sampling, which is the only
+operation that makes a $10^{130}$ space navigable at all. We can state the effect in the
+language of Definition~\ref{def:cvd}.
+
+\begin{proposition}[Where the leverage is]
+\label{prop:leverage}
+Let $p_0$ be the hit rate of an undirected search strategy and $p_{\mathrm{M}}$ the hit
+rate of a model-guided strategy on the same task, with $p_{\mathrm{M}} > p_0$. Holding
+per-candidate costs fixed, the ratio of validated-design costs is
+\[
+\frac{\CVD_{\mathrm{M}}}{\CVD_0} \;=\; \frac{p_0}{p_{\mathrm{M}}}.
+\]
+A model that raises the hit rate by two orders of magnitude lowers the cost of a
+validated design by two orders of magnitude, independently of any change in the cost of
+building or testing.
+\end{proposition}
+
+This is trivial arithmetic, and that is the point. The reason generative models matter so
+much to biological design is not that they are clever in the abstract, but that they push
+on the one term in the cost equation that has multiplicative effect. The empirical
+question, taken up next, is whether real models actually deliver a higher
+$p_{\mathrm{M}}$ on real tasks. The answer, for a growing set of molecular design
+problems, is yes.
+
+% ============================================================
+\section{What Actually Works Today}
+\label{sec:models}
+% ============================================================
+
+I will organize the evidence by the arm of the DBTL cycle it strengthens, and I will be
+careful to separate demonstrated results from aspiration.
+
+\subsection{Reading, now essentially solved at the scale of proteins}
+
+Structure prediction is the clearest victory. AlphaFold2 \citep{jumper2021alphafold}
+predicted protein structure from sequence at an accuracy competitive with experiment for
+a large fraction of proteins, a problem that had resisted fifty years of effort. The
+consequence at scale is the AlphaFold Protein Structure Database, which released
+predicted structures for over two hundred million proteins, more than 214 million in its
+2024 release, approximately the entire catalogued protein universe \citep{varadi2024alphafolddb}. A protein language model,
+ESMFold, reached comparable structure prediction directly from sequence with no explicit
+alignment step, fast enough to fold hundreds of millions of metagenomic proteins
+\citep{lin2023esmfold}. AlphaFold3 then extended accurate prediction from proteins alone
+to their complexes with DNA, RNA, ligands, and ions \citep{abramson2024alphafold3},
+which matters because biology happens in interactions, not in isolated chains. Reading,
+in the narrow but crucial sense of mapping sequence to structure, is no longer the
+bottleneck it was. This is the substrate on which writing becomes possible.
+
+\subsection{Writing, demonstrated for proteins and their functions}
+
+The authoring tools are the genuinely new development. RFdiffusion adapts the same
+denoising-diffusion idea behind image generators to protein backbones, generating novel
+folds and, more usefully, novel binders to specified targets, with experimental
+validation of the designs \citep{watson2023rfdiffusion}; high-affinity binders can now be
+designed from a target structure alone \citep{cao2022binders}. ProteinMPNN solves the
+complementary inverse-folding problem, choosing an amino-acid sequence that will fold to
+a desired backbone, with markedly higher experimental success than physics-based
+predecessors \citep{dauparas2022proteinmpnn}. The pairing of the two, design a shape then
+find a sequence for it, is now a standard pipeline. That the outputs are real and not
+merely plausible on a screen is established by cases such as the de novo design of
+working luciferases, enzymes catalyzing light-producing reactions, created by deep
+learning and confirmed in the laboratory \citep{yeh2023luciferases}. These are not edits
+of natural proteins. They are proteins that evolution never made, designed to
+specification and then shown to work.
+
+\subsection{Generating, now reaching from the gene to the genome}
+
+The frontier is generative models of nucleic-acid sequence itself. Evo is a genomic
+foundation model trained on prokaryotic and phage sequence that operates from the scale
+of single nucleotides up to roughly a hundred thousand bases of context, and that can
+both predict the effects of mutations and generate coherent sequence at the scale of
+genes and small genetic systems \citep{nguyen2024evo}. Its successor, Evo 2, scales the
+approach dramatically: trained across all domains of life on the order of nine trillion
+nucleotides, with a context window approaching a million base pairs, it models and
+generates sequence at chromosomal scale \citep{brixi2025evo2}. I want to state plainly
+what this does and does not mean. It means we now have models that write syntactically
+and statistically coherent genomic sequence over very long ranges. It does not mean we
+can specify a desired organism and have one emerge. The gap between coherent sequence and
+specified function at the scale of a living system is the subject of
+Section~\ref{sec:ceiling}, and it is large.
+
+\subsection{Editing and installation}
+
+Design is inert without a way to install it. Here the toolkit has matured in parallel.
+CRISPR-Cas9 \citep{jinek2012crispr}, for which Doudna and Charpentier shared the 2020
+Nobel Prize in Chemistry \citep{nobel2020crispr}, made targeted cutting routine. Base
+editing \citep{komor2016base} and prime editing \citep{anzalone2019prime}, from
+the Liu laboratory, extended this to precise rewriting of single letters and short
+stretches without the double-strand breaks that make cutting risky. The relevance to this
+paper is that the \emph{Build} arm of the cycle now has not only synthesis (writing DNA
+from scratch) but precise installation (writing a designed change into an existing
+genome). The authoring tools have somewhere to put their output.
+
+% ============================================================
+\section{Why the Gains Compound}
+\label{sec:compounding}
+% ============================================================
+
+If the only thing happening were better design, the effect on the field would be real but
+bounded. What makes the present moment different is that the three terms in
+Equation~\eqref{eq:cvd} are improving at once and largely independently, so their effects
+multiply.
+
+The $\emph{Build}$ term has been falling for two decades. The cost of sequencing a human
+genome, the canonical reading cost, fell from roughly one hundred million dollars in 2001
+to under a thousand dollars, a decline that for several years outpaced Moore's law by a
+wide margin \citep{nhgri_seqcost}, illustrated in Figure~\ref{fig:cost}. Sequencing is
+reading rather than writing, but it is the analytical workhorse of the \emph{Test} arm,
+and the cost of writing DNA by synthesis has followed its own steep decline
+\citep{carlson2009dna}. The $\emph{Test}$ term is now falling through automation:
+self-driving laboratories that plan, execute, and interpret their own experiments under
+machine control have moved from proposal to demonstration, including a mobile robotic
+chemist that ran hundreds of autonomous experiments unattended over days
+\citep{burger2020mobile}, and
+the approach has become a recognized methodology across chemistry and materials science
+\citep{abolhasani2023selfdriving}.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{semilogyaxis}[
+  width=12cm, height=6.6cm,
+  xlabel={Year}, ylabel={Cost per genome (USD, log scale)},
+  xmin=2001, xmax=2022, ymin=100, ymax=200000000,
+  xtick={2001,2004,2007,2010,2013,2016,2019,2022},
+  ytick={100,1000,10000,100000,1000000,10000000,100000000},
+  yticklabels={\$100,\$1k,\$10k,\$100k,\$1M,\$10M,\$100M},
+  grid=both, grid style={medgray!25},
+  legend pos=north east, legend style={font=\footnotesize, draw=medgray},
+  tick label style={font=\footnotesize}, label style={font=\small}
+]
+% Illustrative NHGRI cost-per-genome trajectory
+\addplot[darkblue, very thick, mark=*, mark options={fill=darkblue}] coordinates {
+  (2001,95000000) (2004,20000000) (2007,10000000) (2008,3000000)
+  (2010,50000) (2013,7000) (2015,4000) (2017,1200) (2020,700) (2022,525)
+};
+\addlegendentry{Cost per genome (NHGRI)}
+% Moore's law reference line, anchored at 2001
+\addplot[medgray, thick, dashed, domain=2001:2022, samples=2] {95000000 * (0.5)^((x-2001)/2)};
+\addlegendentry{Moore's law (2$\times$/2yr)}
+\end{semilogyaxis}
+\end{tikzpicture}
+\caption{The cost of sequencing a genome against a Moore's-law reference, on a log scale.
+Values are the widely cited NHGRI trajectory and are illustrative; the qualitative point
+is the multi-order-of-magnitude decline that, for the post-2008 period, ran faster than
+Moore's law \citep{nhgri_seqcost}. Reading and testing costs falling this fast are what
+make a higher design hit rate economically decisive.}
+\label{fig:cost}
+\end{figure}
+
+Now combine the terms. Suppose, over some period, model-guided design multiplies the hit
+rate by a factor $\alpha > 1$, synthesis cost falls by a factor $\beta > 1$, and
+automation cuts test cost by a factor $\gamma > 1$. To a first approximation the cost per
+validated design improves by the product of the factors that apply, not their sum. A
+tenfold improvement in each is a thousandfold improvement in the cost of a validated
+design. This is the same compounding structure that produced the software and sequencing
+cost curves, and it is why I take the inversion seriously despite the hype: the
+underlying economics are multiplicative, and multiplicative curves are the ones that
+reshape fields. The honest caveat is that $\alpha$, the design factor, is the youngest
+and least proven of the three, and that it is task-specific. It is large for protein
+binders today; it is unmeasured or small for most whole-system design tasks. The
+compounding is real where all three factors are real, and that domain is, for now,
+molecules.
+
+% ============================================================
+\section{The Ceiling: We Can Design Molecules, Not Organisms}
+\label{sec:ceiling}
+% ============================================================
+
+This is the section the hype omits, and it is the one I am most confident about. Every
+demonstrated success above shares a property: the design target is a \emph{molecule} or a
+small \emph{system} whose specification can be written down and whose function can be
+tested in something close to isolation. A protein binder either binds or it does not. An
+enzyme either catalyzes the reaction or it does not. These are, in the language of
+Definition~\ref{def:cvd}, tasks with a clean specification and a clean test. The reason
+the methods work is partly that the problems are well-posed.
+
+An organism is not a well-posed design target in this sense, for reasons that are
+structural rather than temporary.
+
+\paragraph{Epistasis and pleiotropy.} The effect of a gene depends on the other genes
+present (epistasis), and a single gene typically affects many traits at once
+(pleiotropy). The map from genotype to phenotype is therefore not additive and not
+separable. You cannot design an organism trait by trait the way you might design a
+protein residue by residue, because the parts interact in ways that do not decompose.
+
+\paragraph{Development is a process, not a blueprint.} A genome is not a description of an
+organism; it is a program that, run in a particular cellular and environmental context
+over time, produces an organism. The same genome yields different outcomes in different
+environments. Designing the endpoint requires designing the trajectory through
+development, which is a vastly higher-dimensional and less observable object than a static
+structure.
+
+\paragraph{Emergence across scales.} Function at the level of a tissue, an organ, or a
+behavior emerges from interactions across molecular, cellular, and systemic scales. There
+is no current model that spans those scales the way AlphaFold spans sequence to structure,
+because the training data to span them does not exist at the required resolution.
+
+\paragraph{Data scarcity where it matters most.} The molecular successes rode enormous
+corpora: hundreds of millions of sequences and structures. Phenotype data, the labeled
+mapping from genetic design to organism-level outcome, is sparse, expensive, slow to
+collect, and often not even well defined. The ingredient that made language models work,
+scale of clean labeled data, is precisely what the organism-design problem lacks.
+
+The clearest single piece of evidence for the ceiling is what happens when expert humans
+try to design even the simplest possible genome. The minimal bacterial genome JCVI-syn3.0
+was built by stripping a natural microbe to the smallest gene set that still supports
+free-living growth: 473 genes. Even at that floor, and even after decades of study of this
+organism, 149 of those genes, nearly a third, had \emph{unknown function}; the designers
+knew the cell needed them but not why \citep{hutchison2016minimalgenome}. We can now synthesize a genome chemically, and a generative
+model can now emit sequence at genome scale \citep{brixi2025evo2}, but neither of those
+capabilities is the same as understanding a genome well enough to design one to
+specification. Synthesis is a printer; design is authorship; and at the scale of a living
+system we have a printer and an autocomplete, not an author.
+
+\paragraph{The science-fiction version, made precise.} It is worth stating the limit in
+the form the public usually meets it, the cinematic premise of dosing a person with
+another species' genes and watching them acquire that species' traits. This has no
+pathway in real biology, and the reasons are exactly the ones above. A trait such as
+regeneration or flight is not a gene; it is a coordinated developmental program expressed
+across an entire body plan during growth. There is no edit you can install in a formed
+adult that reruns development on a new plan, and there is no model that can specify such a
+program because the genotype-to-phenotype map for whole-organism traits is the very thing
+we cannot yet write down. The gap between designing a molecule and redesigning an organism
+is not a matter of more compute or a few more years. It is the central open problem, and
+honesty about it is what separates this analysis from the marketing.
+
+% ============================================================
+\section{Counterarguments}
+\label{sec:counter}
+% ============================================================
+
+I take the strongest objections in turn, including objections to my own optimism.
+
+\paragraph{The validation gap.} A skeptic will note that in-silico success rates remain
+modest: many designs that look good computationally fail in the laboratory, and reported
+hit rates for hard targets are often single-digit percentages. This is correct, and it is
+consistent with the thesis rather than against it. The argument of
+Section~\ref{sec:search} is not that design is solved but that the hit rate has moved off
+the floor, from effectively zero for undirected search in a $10^{130}$ space to a small
+but workable fraction, and Proposition~\ref{prop:leverage} shows that even a modest
+absolute hit rate, multiplied against cheap build and test, is economically transformative.
+The validation gap bounds the speed of progress; it does not reverse its direction.
+
+\paragraph{Data scarcity limits generalization.} A second objection is that these models
+interpolate within the manifold evolution already explored and do not truly invent. There
+is force in this. A generative model trained on natural sequence is biased toward what
+nature found, and genuinely novel function that lies far from the training distribution is
+correspondingly harder. I accept this as a real limit on the \emph{reach} of current
+methods, and it reinforces the ceiling argument: the further a target sits from
+well-sampled molecular space, the weaker the design factor $\alpha$ becomes, and
+whole-organism design sits about as far from the training distribution as anything can.
+
+\paragraph{The de-extinction cautionary case.} The most visible public face of this field
+is de-extinction, and it is instructive precisely as a cautionary case. Announcements of
+``resurrected'' species are, on inspection, engineered look-alikes: a living relative
+edited at a small number of genes to express a few traits associated with the extinct
+form. That is a real and impressive feat of editing, and it is not the recreation of an
+organism. Conflating the two is the exact error the ceiling argument warns against, the
+error of mistaking a handful of edits for authorship of a living system. I cite it not to
+disparage the engineering but to mark the rhetorical move, because the same move recurs
+whenever molecular progress is presented as imminent organism-scale control.
+
+\paragraph{Maybe the ceiling is just the next problem.} The most serious objection is
+historical: structure prediction also looked impossibly hard until, suddenly, it was not.
+Why assume organism design is different in kind rather than merely harder? My answer is the
+data argument. AlphaFold was possible because the Protein Data Bank existed, an
+accumulated corpus of experimentally solved structures large enough to learn from.
+Organism design has no equivalent corpus and, because phenotype measurement is slow and
+expensive, cannot quickly manufacture one. The ceiling is not a claim that the problem is
+eternally unsolvable; it is a claim that it is gated by a data bottleneck that does not
+fall on the same curve as compute, and that anyone forecasting designer organisms on a
+near horizon is implicitly assuming a data revolution that has not begun.
+
+% ============================================================
+\section{Falsifiable Predictions}
+\label{sec:predictions}
+% ============================================================
+
+A thesis about the future earns its keep by committing to predictions that could prove it
+wrong. I state six, each with a refutation condition. The horizon is roughly the decade to
+2035 unless stated otherwise.
+
+\begin{prediction}[Continued cost decline]
+The cost per validated design, for at least one well-defined molecular task such as a de
+novo protein binder to a specified target class, continues to fall on an approximately
+log-linear trajectory through 2032. \emph{Refuted if} the best-reported cost per validated
+binder plateaus for three consecutive years absent an external shock.
+\end{prediction}
+
+\begin{prediction}[A designed therapeutic in the clinic]
+A protein therapeutic whose active molecule was designed primarily in silico, rather than
+discovered by screening or directed evolution, enters human clinical trials. \emph{Refuted
+if} no such first-in-human trial is registered by 2030.
+\end{prediction}
+
+\begin{prediction}[Closed-loop throughput]
+At least one laboratory demonstrates a sustained autonomous DBTL loop for a molecular
+design task at a throughput exceeding one hundred validated cycles per day. \emph{Refuted
+if} no peer-reviewed report of such throughput appears by 2032.
+\end{prediction}
+
+\begin{prediction}[Genome-scale design that functions]
+A generative model contributes the core design of a non-trivial synthetic genetic system,
+for example a multi-gene regulatory circuit or a functional biosynthetic gene cluster,
+that is then experimentally validated as functional. \emph{Refuted if} no such validated,
+model-designed multi-gene system is reported by 2032.
+\end{prediction}
+
+\begin{prediction}[The hit-rate term dominates the gains]
+Across published design campaigns, improvement attributable to higher model hit rate
+exceeds improvement attributable to cheaper synthesis or testing, consistent with
+Proposition~\ref{prop:leverage}. \emph{Refuted if} retrospective analysis attributes the
+majority of cost-per-validated-design improvement to build and test cost reductions rather
+than to design.
+\end{prediction}
+
+\begin{prediction}[The ceiling holds: a negative prediction]
+No de novo free-living multicellular organism, designed to a specified body plan rather
+than edited from an existing species, is created by 2035. \emph{Refuted if} any such
+organism is demonstrated. I include this deliberately as the prediction most likely to
+embarrass the optimistic reading of the field, and I expect it to hold.
+\end{prediction}
+
+The first five predictions express the thesis that molecular design is on a compounding
+curve. The sixth expresses the ceiling. A future in which the first five hold and the
+sixth also holds is the future this paper actually forecasts: rapid, transformative
+progress at the scale of molecules and small systems, and a stubbornly open frontier at
+the scale of organisms.
+
+% ============================================================
+\section{Governance and Dual Use}
+\label{sec:governance}
+% ============================================================
+
+A general-purpose tool for designing biological function is unavoidably dual-use. The same
+model that proposes a binder to a therapeutic target can, with the objective reversed,
+propose a molecule optimized for harm; this is not hypothetical, having been demonstrated
+in the adjacent domain of drug discovery, where a generative model tuned to minimize
+toxicity was trivially redirected to maximize it and produced roughly forty thousand
+candidate toxic molecules, including known chemical-warfare agents, in under six hours
+\citep{urbina2022dualuse}. The asymmetry that makes
+this hard to govern is that capability and misuse share the same machinery: you cannot
+remove the dangerous capability without removing the useful one, because they are the same
+capability pointed in opposite directions.
+
+The governance response that follows from the structure of the field is layered, and it
+maps onto the DBTL cycle. At \emph{Design}, access controls and safety tuning on the most
+capable models. At \emph{Build}, screening at the point of DNA synthesis, where the
+physical world offers a natural chokepoint, since a designed sequence is inert until
+someone synthesizes it. At \emph{Test}, oversight of the laboratories and especially the
+automated ones. None of these is sufficient alone, and all of them lag the capability,
+which is the recurring pattern of technology governance: the curve of what is possible
+runs ahead of the curve of what is controlled. I raise this not to resolve it but because
+a paper arguing that biological design is becoming cheap and general has an obligation to
+state that the same argument is a security argument. Cheap, general design of life is
+exactly as double-edged as it sounds.
+
+% ============================================================
+\section{Conclusion}
+\label{sec:conclusion}
+% ============================================================
+
+The argument of this paper is narrow on purpose. Biology is inverting from a reading
+discipline into a writing discipline, and the inversion is driven not by a sudden
+understanding of life but by a sudden ability to search the space of biological designs.
+The cost per validated design is falling on a multiplicative curve because the design hit
+rate, the synthesis cost, and the test cost are all improving at once, and of these the
+design hit rate is the high-leverage term that generative models have begun to move. This
+is real, it is measurable, and it is already changing what molecular engineering can do.
+
+And it stops, hard, at the organism. We can design molecules because they have clean
+specifications, clean tests, and abundant data. We cannot design organisms because they
+have none of these: their genotype-to-phenotype map is entangled, developmental, emergent,
+and starved of the labeled data that made the molecular models possible. The frontier of
+the field is the distance between those two facts, and the most useful thing an honest
+analysis can do is to refuse to paper it over. Intelligence is becoming the design
+substrate of molecular biology. Whether it ever becomes the design substrate of life
+itself depends on solving a data problem that has not yet been solved, and the date of
+that solution is not on any curve I can currently draw.
+
+% ============================================================
+\bibliographystyle{plainnat}
+\bibliography{refs}
+% ============================================================
+
+\end{document}
